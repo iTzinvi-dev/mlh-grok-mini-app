@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Tip calculator</title>
+  <script>
+    (function () {
+      var theme;
+      try { theme = localStorage.getItem("tip-theme"); } catch (e) {}
+      if (theme !== "light" && theme !== "dark") {
+        theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-theme", theme);
+    }());
+  </script>
+  <meta name="description" content="Calculate a tip, the total, and an even split as you type.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231d5c45'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='%23f7fbf8' font-family='Georgia,serif'%3E$%3C/text%3E%3C/svg%3E">
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f3efe6;
+      --card: #fffdf8;
+      --ink: #1c1915;
+      --muted: #5e574e;
+      --line: #e3dbcf;
+      --accent: #1d5c45;
+      --accent-ink: #f7fbf8;
+      --soft: #e7f2ec;
+      --danger: #8d3428;
+      --shadow: 0 18px 40px rgba(48, 36, 18, 0.08);
+      --field: #fff;
+      --track: #ddd6cb;
+      --knob: #fff;
+      --placeholder: #8a8176;
+      --disabled: #a3988c;
+      --hover-line: #c9bfb1;
+      --glow: #fffaf1;
+      --display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      --sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --paper: #12110f;
+      --card: #1c1a17;
+      --ink: #f6f1e8;
+      --muted: #c3b9ad;
+      --line: #3c362f;
+      --accent: #1f6b4f;
+      --accent-ink: #f4fbf8;
+      --soft: rgba(143, 212, 176, 0.28);
+      --danger: #ffb4a8;
+      --shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+      --field: #141311;
+      --track: #4a433c;
+      --knob: #f6f1e8;
+      --placeholder: #9c9388;
+      --disabled: #8f867c;
+      --hover-line: #6d645b;
+      --glow: #2a241c;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { margin: 0; }
+
+    body {
+      min-height: 100vh;
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+      background:
+        radial-gradient(1200px 480px at 50% -80px, var(--glow) 0%, transparent 60%),
+        var(--paper);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 16px;
+      line-height: 1.45;
+    }
+
+    .wrap {
+      width: min(440px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 48px 0 64px;
+    }
+
+    .mast {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    header h1 {
+      margin: 0;
+      flex: 1;
+      min-width: 0;
+      font-family: var(--display);
+      font-size: clamp(1.75rem, 7vw, 2.4rem);
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.05;
+    }
+
+    .theme {
+      flex: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      margin-top: 2px;
+      padding: 0 12px 0 10px;
+      white-space: nowrap;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--ink);
+      font: 600 0.92rem/1 var(--sans);
+      cursor: pointer;
+    }
+
+    .theme svg { width: 18px; height: 18px; display: block; }
+
+    :root:not([data-theme="dark"]) .icon-sun,
+    :root[data-theme="dark"] .icon-moon,
+    :root:not([data-theme="dark"]) .when-dark,
+    :root[data-theme="dark"] .when-light { display: none; }
+
+    header p {
+      margin: 8px 0 0;
+      color: var(--muted);
+    }
+
+    .card {
+      margin-top: 28px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: var(--shadow);
+      padding: 22px 22px 18px;
+    }
+
+    fieldset {
+      border: 0;
+      margin: 0;
+      padding: 0;
+      min-inline-size: 0;
+    }
+
+    legend, .label {
+      display: block;
+      margin-bottom: 8px;
+      font-size: 0.78rem;
+      font-weight: 650;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .field { margin-bottom: 22px; }
+
+    .money {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--field);
+      padding: 0 14px;
+    }
+
+    .money:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--soft);
+    }
+
+    .money span {
+      font-family: var(--display);
+      font-size: 1.6rem;
+      color: var(--muted);
+    }
+
+    input[type="text"] {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      font: 600 1.7rem/1.2 var(--display);
+      padding: 12px 0;
+      outline: none;
+    }
+
+    input::placeholder { color: var(--placeholder); }
+
+    .tips {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .tips button,
+    .stepper button,
+    .switch {
+      font: 600 0.95rem/1 var(--sans);
+      cursor: pointer;
+    }
+
+    .tips button {
+      border: 1px solid var(--line);
+      background: var(--field);
+      color: var(--ink);
+      border-radius: 999px;
+      min-height: 44px;
+      padding: 0 8px;
+    }
+
+    .tips button[aria-pressed="true"] {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .tips button:hover { border-color: var(--hover-line); }
+
+    .tips button[aria-pressed="true"]:hover { border-color: var(--accent); }
+
+    .custom {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .custom label {
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .custom-input {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--field);
+      padding: 0 12px;
+      min-height: 44px;
+      width: 112px;
+    }
+
+    .custom-input:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px var(--soft);
+    }
+
+    .custom-input input {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      font: 600 1rem/1 var(--sans);
+      color: var(--ink);
+      padding: 8px 0;
+      outline: none;
+    }
+
+    .custom-input span { color: var(--muted); }
+
+    .split-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      border: 0;
+      background: transparent;
+      color: var(--ink);
+      padding: 0;
+      min-height: 44px;
+      text-align: left;
+    }
+
+    .switch-track {
+      width: 46px;
+      height: 28px;
+      border-radius: 999px;
+      background: var(--track);
+      position: relative;
+      flex: none;
+      transition: background 160ms ease;
+    }
+
+    .switch-track::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--knob);
+      transition: transform 160ms ease;
+    }
+
+    .switch[aria-checked="true"] .switch-track { background: var(--accent); }
+
+    .switch[aria-checked="true"] .switch-track::after { transform: translateX(18px); }
+
+    .stepper {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .stepper.is-on { display: flex; }
+
+    .stepper button {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      border: 1px solid var(--line);
+      background: var(--field);
+      color: var(--ink);
+      font-size: 1.35rem;
+    }
+
+    .stepper button:disabled {
+      color: var(--disabled);
+      cursor: not-allowed;
+    }
+
+    .people {
+      font-family: var(--display);
+      font-size: 1.25rem;
+      min-width: 8ch;
+      text-align: center;
+    }
+
+    .error {
+      min-height: 1.2em;
+      margin: 8px 0 0;
+      color: var(--danger);
+      font-size: 0.88rem;
+    }
+
+    .results {
+      margin-top: 6px;
+      border-top: 1px dashed var(--line);
+      padding-top: 18px;
+    }
+
+    .kicker {
+      margin: 0;
+      font-size: 0.78rem;
+      font-weight: 650;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .hero {
+      margin: 4px 0 0;
+      font-family: var(--display);
+      font-size: clamp(2.8rem, 10vw, 3.5rem);
+      font-weight: 600;
+      letter-spacing: -0.04em;
+      line-height: 1;
+    }
+
+    .detail {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .breakdown {
+      margin: 16px 0 0;
+      display: grid;
+      gap: 8px;
+    }
+
+    .breakdown div {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .breakdown dt { color: var(--muted); }
+
+    .breakdown dd {
+      margin: 0;
+      font-variant-numeric: tabular-nums;
+      font-weight: 650;
+      white-space: nowrap;
+    }
+
+    .detail,
+    .error { overflow-wrap: break-word; }
+
+    .is-hidden,
+    .breakdown div.is-hidden { display: none; }
+
+    button:focus-visible,
+    .switch:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .switch-track,
+      .switch-track::after { transition: none; }
+    }
+
+    @media (max-width: 480px) {
+      .wrap {
+        width: min(440px, calc(100% - 24px));
+        padding: 20px 0 calc(32px + env(safe-area-inset-bottom));
+      }
+
+      .card {
+        margin-top: 18px;
+        padding: 16px 16px 14px;
+      }
+
+      .field { margin-bottom: 18px; }
+
+      .money span { font-size: 1.35rem; }
+
+      input[type="text"] { font-size: 1.45rem; }
+
+      .custom-input { width: auto; flex: 1; max-width: 9.5rem; }
+
+      .hero { font-size: clamp(2rem, 12vw, 3.2rem); }
+
+      .detail { font-size: 0.92rem; }
+    }
+
+    @media (max-width: 360px) {
+      .mast {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+
+      header h1 { order: 2; }
+
+      .theme {
+        order: 1;
+        align-self: flex-end;
+        margin-top: 0;
+        padding-inline: 10px;
+      }
+
+      .tips { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header>
+      <div class="mast">
+        <h1>Tip calculator</h1>
+        <button type="button" id="theme" class="theme" aria-pressed="false">
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M15.2 3.1a8.4 8.4 0 1 0 5.7 14.6A8.6 8.6 0 0 1 15.2 3.1z"/>
+          </svg>
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" fill="currentColor"/>
+            <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <path d="M12 2.4v2.3M12 19.3v2.3M2.4 12h2.3M19.3 12h2.3M5.2 5.2l1.6 1.6M17.2 17.2l1.6 1.6M18.8 5.2l-1.6 1.6M6.8 17.2 5.2 18.8"/>
+            </g>
+          </svg>
+          <span class="when-light">Dark mode</span>
+          <span class="when-dark">Light mode</span>
+        </button>
+      </div>
+      <p>The tip, the total, and each share update as you type.</p>
+    </header>
+
+    <form class="card" id="calc" novalidate>
+      <div class="field">
+        <label class="label" for="bill">Bill amount</label>
+        <div class="money">
+          <span aria-hidden="true">$</span>
+          <input id="bill" name="bill" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-describedby="error">
+        </div>
+      </div>
+
+      <fieldset class="field">
+        <legend>Tip</legend>
+        <div class="tips" role="group" aria-label="Tip percent">
+          <button type="button" data-tip="15" aria-pressed="false">15%</button>
+          <button type="button" data-tip="18" aria-pressed="true">18%</button>
+          <button type="button" data-tip="20" aria-pressed="false">20%</button>
+          <button type="button" data-tip="25" aria-pressed="false">25%</button>
+        </div>
+        <div class="custom">
+          <label for="custom">Custom</label>
+          <div class="custom-input">
+            <input id="custom" name="custom" type="text" inputmode="decimal" autocomplete="off" aria-label="Custom tip percent">
+            <span aria-hidden="true">%</span>
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="field">
+        <div class="split-row">
+          <button class="switch" id="split" type="button" role="switch" aria-checked="false">
+            <span class="switch-track" aria-hidden="true"></span>
+            <span>Split the bill</span>
+          </button>
+        </div>
+        <div class="stepper" id="stepper">
+          <button type="button" id="fewer" aria-label="Fewer people">−</button>
+          <div class="people" id="people" aria-live="polite">2 people</div>
+          <button type="button" id="more" aria-label="More people">+</button>
+        </div>
+      </div>
+
+      <p class="error" id="error" role="alert"></p>
+
+      <section class="results" aria-live="polite">
+        <p class="kicker" id="kicker">Total</p>
+        <p class="hero" id="hero">$0.00</p>
+        <p class="detail" id="detail">Add a bill amount to calculate the tip.</p>
+        <dl class="breakdown">
+          <div>
+            <dt>Tip</dt>
+            <dd id="tip">$0.00</dd>
+          </div>
+          <div>
+            <dt>Total</dt>
+            <dd id="total">$0.00</dd>
+          </div>
+          <div id="each-row" class="is-hidden">
+            <dt>Tip each</dt>
+            <dd id="tip-each">$0.00</dd>
+          </div>
+        </dl>
+      </section>
+    </form>
+  </main>
+
+  <script>
+    (function () {
+      var MAX_BILL = 1000000;
+      var MAX_TIP = 100;
+      var MIN_PEOPLE = 2;
+      var MAX_PEOPLE = 99;
+
+      var billInput = document.getElementById("bill");
+      var customInput = document.getElementById("custom");
+      var tipButtons = Array.prototype.slice.call(document.querySelectorAll("[data-tip]"));
+      var splitButton = document.getElementById("split");
+      var stepper = document.getElementById("stepper");
+      var fewer = document.getElementById("fewer");
+      var more = document.getElementById("more");
+      var peopleLabel = document.getElementById("people");
+      var errorEl = document.getElementById("error");
+      var kicker = document.getElementById("kicker");
+      var hero = document.getElementById("hero");
+      var detail = document.getElementById("detail");
+      var tipEl = document.getElementById("tip");
+      var totalEl = document.getElementById("total");
+      var eachRow = document.getElementById("each-row");
+      var tipEachEl = document.getElementById("tip-each");
+
+      var themeButton = document.getElementById("theme");
+      var preset = 18;
+      var splitOn = false;
+      var people = 2;
+
+      function applyTheme(theme) {
+        var dark = theme === "dark";
+        document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+        themeButton.setAttribute("aria-pressed", String(dark));
+      }
+
+      function storedTheme() {
+        try { return localStorage.getItem("tip-theme"); } catch (e) { return null; }
+      }
+
+      applyTheme(document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light");
+
+      themeButton.addEventListener("click", function () {
+        var next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+        applyTheme(next);
+        try { localStorage.setItem("tip-theme", next); } catch (e) {}
+      });
+
+      var colorScheme = window.matchMedia("(prefers-color-scheme: dark)");
+      if (colorScheme.addEventListener) {
+        colorScheme.addEventListener("change", function (event) {
+          var stored = storedTheme();
+          if (stored === "light" || stored === "dark") return;
+          applyTheme(event.matches ? "dark" : "light");
+        });
+      }
+      var money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+      function roundMoney(value) {
+        return Math.round((value + Number.EPSILON) * 100) / 100;
+      }
+
+      function parseDecimal(raw) {
+        var text = String(raw).trim();
+        if (text === "") return { empty: true, value: 0 };
+        if (!/^\d*\.?\d+$/.test(text) && !/^\d+\.$/.test(text)) return { invalid: true };
+        var normalized = text.endsWith(".") ? text.slice(0, -1) : text;
+        if (normalized === "") return { empty: true, value: 0 };
+        var value = Number(normalized);
+        if (!Number.isFinite(value)) return { invalid: true };
+        return { value: value };
+      }
+
+      function formatPercent(value) {
+        var rounded = Math.round(value * 100) / 100;
+        return String(rounded).replace(/\.0+$/, "").replace(/(\.\d*[1-9])0+$/, "$1");
+      }
+
+      function peopleText(count) {
+        return count === 1 ? "1 person" : count + " people";
+      }
+
+      function setPreset(next) {
+        preset = next;
+        customInput.value = "";
+        tipButtons.forEach(function (button) {
+          button.setAttribute("aria-pressed", String(Number(button.getAttribute("data-tip")) === next));
+        });
+      }
+
+      function currentTip() {
+        var custom = parseDecimal(customInput.value);
+        if (custom.invalid) return { invalid: true };
+        if (!custom.empty) return { value: custom.value, source: "custom" };
+        return { value: preset, source: "preset" };
+      }
+
+      function renderPeople() {
+        peopleLabel.textContent = peopleText(people);
+        fewer.disabled = people <= MIN_PEOPLE;
+        more.disabled = people >= MAX_PEOPLE;
+        stepper.classList.toggle("is-on", splitOn);
+        splitButton.setAttribute("aria-checked", String(splitOn));
+      }
+
+      function show(amount) {
+        return money.format(amount);
+      }
+
+      function blankResults(message) {
+        kicker.textContent = splitOn ? "Each person pays" : "Total";
+        hero.textContent = "$0.00";
+        detail.textContent = message;
+        tipEl.textContent = "$0.00";
+        totalEl.textContent = "$0.00";
+        tipEachEl.textContent = "$0.00";
+        eachRow.classList.toggle("is-hidden", !splitOn);
+      }
+
+      function calculate() {
+        renderPeople();
+        var bill = parseDecimal(billInput.value);
+        var tip = currentTip();
+        var shares = splitOn ? people : 1;
+
+        billInput.removeAttribute("aria-invalid");
+        customInput.removeAttribute("aria-invalid");
+
+        if (bill.invalid) {
+          billInput.setAttribute("aria-invalid", "true");
+          errorEl.textContent = "Enter a bill using numbers only, like 42.50.";
+          blankResults("Fix the bill amount to see the tip.");
+          return;
+        }
+        if (bill.value > MAX_BILL) {
+          billInput.setAttribute("aria-invalid", "true");
+          errorEl.textContent = "Enter a bill of $" + MAX_BILL.toLocaleString("en-US") + " or less.";
+          blankResults("That bill is outside the range this calculator handles.");
+          return;
+        }
+        if (tip.invalid) {
+          customInput.setAttribute("aria-invalid", "true");
+          errorEl.textContent = "Enter a tip percent using numbers only, like 18 or 18.5.";
+          blankResults("Fix the tip percent to see the total.");
+          return;
+        }
+        if (tip.value > MAX_TIP) {
+          customInput.setAttribute("aria-invalid", "true");
+          errorEl.textContent = "Enter a tip of " + MAX_TIP + "% or less.";
+          blankResults("That tip percent is outside the range this calculator handles.");
+          return;
+        }
+
+        errorEl.textContent = "";
+
+        if (bill.empty || bill.value === 0) {
+          blankResults("Add a bill amount to calculate the tip.");
+          return;
+        }
+
+        var tipAmount = roundMoney(bill.value * tip.value / 100);
+        var total = roundMoney(bill.value + tipAmount);
+        var each = roundMoney(total / shares);
+        var tipEach = roundMoney(tipAmount / shares);
+        var percentLabel = formatPercent(tip.value);
+        var billLabel = show(bill.value);
+
+        tipEl.textContent = show(tipAmount);
+        totalEl.textContent = show(total);
+        tipEachEl.textContent = show(tipEach);
+        eachRow.classList.toggle("is-hidden", !splitOn);
+
+        if (splitOn) {
+          kicker.textContent = "Each person pays";
+          hero.textContent = show(each);
+          var totalRemainder = roundMoney(each * shares - total);
+          var tipRemainder = roundMoney(tipEach * shares - tipAmount);
+          detail.textContent = percentLabel + "% tip on " + billLabel + ", split " + shares + " ways.";
+          if (totalRemainder !== 0 || tipRemainder !== 0) {
+            detail.textContent += " Rounded to the nearest cent.";
+          }
+        } else {
+          kicker.textContent = "Total";
+          hero.textContent = show(total);
+          detail.textContent = percentLabel + "% tip on " + billLabel + ".";
+        }
+      }
+
+      billInput.addEventListener("input", calculate);
+      customInput.addEventListener("input", function () {
+        var hasCustom = customInput.value.trim() !== "";
+        tipButtons.forEach(function (button) {
+          button.setAttribute("aria-pressed", hasCustom ? "false" : String(Number(button.getAttribute("data-tip")) === preset));
+        });
+        calculate();
+      });
+
+      tipButtons.forEach(function (button) {
+        button.addEventListener("click", function () {
+          setPreset(Number(button.getAttribute("data-tip")));
+          calculate();
+        });
+      });
+
+      splitButton.addEventListener("click", function () {
+        splitOn = !splitOn;
+        calculate();
+      });
+
+      fewer.addEventListener("click", function () {
+        people = Math.max(MIN_PEOPLE, people - 1);
+        calculate();
+      });
+
+      more.addEventListener("click", function () {
+        people = Math.min(MAX_PEOPLE, people + 1);
+        calculate();
+      });
+
+      document.getElementById("calc").addEventListener("submit", function (event) {
+        event.preventDefault();
+      });
+
+      renderPeople();
+      calculate();
+    }());
+  </script>
+</body>
+</html>
